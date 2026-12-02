@@ -27,6 +27,7 @@ jobs:
         uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           target: x86_64-pc-windows-msvc
+          cache: false
 
       - name: Find LLVM version
         shell: pwsh
@@ -48,9 +49,19 @@ jobs:
           $bin >> $env:GITHUB_PATH
           "LIBCLANG_PATH=$bin" >> $env:GITHUB_ENV
 
+      - name: Configure the Microsoft linker
+        working-directory: gopher64-src
+        shell: pwsh
+        run: |
+          $config = Get-Content .cargo/config.toml -Raw
+          $config = $config -replace '(?m)^linker = "rust-lld"\r?\n', ''
+          Set-Content .cargo/config.toml $config
+
       - name: Build Gopher64 with static Visual C++ runtime
         working-directory: gopher64-src
         shell: pwsh
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: link.exe
         run: |
           cargo build --release -v --target=x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { throw "Gopher64 build failed" }
