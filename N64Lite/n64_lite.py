@@ -199,6 +199,8 @@ class N64Lite:
             if (not ENGINE_PATH.is_file()
                     or ENGINE_PATH.stat().st_size != BUNDLED_ENGINE_PATH.stat().st_size):
                 shutil.copy2(BUNDLED_ENGINE_PATH, ENGINE_PATH)
+            for runtime_dll in BUNDLED_ENGINE_PATH.parent.glob("*.dll"):
+                shutil.copy2(runtime_dll, ENGINE_DIR / runtime_dll.name)
             self.progress["value"] = 100
             self.engine_label.config(text="Gopher64 engine ready (included with N64 Lite)")
             self.status.config(text="Engine ready — no administrator installation required")
