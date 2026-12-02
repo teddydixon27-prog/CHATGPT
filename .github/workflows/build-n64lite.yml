@@ -62,18 +62,17 @@ jobs:
         shell: pwsh
         env:
           CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: link.exe
-        run: |
-          cargo build --release -v --target=x86_64-pc-windows-msvc
-          if ($LASTEXITCODE -ne 0) { throw "Gopher64 build failed" }
-          New-Item -ItemType Directory -Force -Path output | Out-Null
-          Copy-Item target/x86_64-pc-windows-msvc/release/gopher64.exe output/gopher64.exe
-        env:
           CC: clang-cl
           CXX: clang-cl
           RUSTFLAGS: -C target-feature=+crt-static
           NETPLAY_ID: dev
           OBFSTR_SEED: N64LITE
           RA_HARDCORE: "false"
+        run: |
+          cargo build --release -v --target=x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw "Gopher64 build failed" }
+          New-Item -ItemType Directory -Force -Path output | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/gopher64.exe output/gopher64.exe
 
       - name: Verify Visual C++ runtime is not dynamically required
         shell: pwsh
