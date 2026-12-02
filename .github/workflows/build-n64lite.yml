@@ -38,10 +38,10 @@ jobs:
         shell: pwsh
         run: |
           $version = $env:LLVM_VERSION
-          $asset = "LLVM-$version-win64.exe"
+          $asset = "LLVM-$version-win64.msi"
           $installer = Join-Path $env:RUNNER_TEMP $asset
           Invoke-WebRequest -Uri "https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/$asset" -OutFile $installer
-          $process = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
+          $process = Start-Process -FilePath "msiexec.exe" -ArgumentList @("/i", $installer, "/qn", "/norestart") -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "LLVM installer failed: $($process.ExitCode)" }
           $bin = Join-Path $env:ProgramFiles "LLVM\bin"
           if (!(Test-Path (Join-Path $bin "clang-cl.exe"))) { throw "clang-cl.exe was not installed" }
