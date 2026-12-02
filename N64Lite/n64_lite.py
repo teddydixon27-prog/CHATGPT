@@ -164,9 +164,9 @@ class N64Lite:
         thread.start()
 
     def download_engine(self):
+        temp = ENGINE_PATH.with_suffix(".download")
         try:
             ENGINE_DIR.mkdir(parents=True, exist_ok=True)
-            temp = ENGINE_PATH.with_suffix(".download")
             request = urllib.request.Request(ENGINE_URL, headers={"User-Agent": "N64-Lite"})
             with urllib.request.urlopen(request, timeout=45) as response, open(temp, "wb") as output:
                 total = int(response.headers.get("Content-Length", "0"))
