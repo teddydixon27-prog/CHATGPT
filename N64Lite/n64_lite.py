@@ -1,15 +1,14 @@
 import json
 import os
-import queue
 import subprocess
-import threading
-import urllib.request
+import shutil
+import sys
 from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 APP_NAME = "N64 Lite"
-ENGINE_URL = "https://github.com/gopher64/gopher64/releases/latest/download/gopher64-windows-x86_64.exe"
+BUNDLED_ENGINE_PATH = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "vendor" / "gopher64.exe"
 GAMES_DEFAULT = [
     {"id": "sm64", "name": "Super Mario 64", "rom": ""},
     {"id": "mk64", "name": "Mario Kart 64", "rom": ""},
@@ -42,13 +41,10 @@ class N64Lite:
         self.root.geometry("720x620")
         self.root.minsize(600, 520)
         self.root.configure(bg="#101827")
-        self.events = queue.Queue()
-        self.pending_game = None
-        self.busy = False
         self.cards = {}
         self.build_ui()
         self.refresh()
-        self.root.after(100, self.process_events)
+        self.install_engine(silent=True)
 
     def build_ui(self):
         header = tk.Frame(self.root, bg="#101827", padx=28, pady=24)
@@ -63,7 +59,7 @@ class N64Lite:
         self.engine_label = tk.Label(engine, text="", bg="#1b293b", fg="#dce7f5",
                                      font=("Segoe UI", 10))
         self.engine_label.pack(side="left", fill="x", expand=True)
-        self.install_btn = tk.Button(engine, text="INSTALL / UPDATE ENGINE",
+        self.install_btn = tk.Button(engine, text="REPAIR ENGINE",
             command=self.install_engine, bg="#315a83", fg="white", activebackground="#3d6c9b",
             relief="flat", padx=13, pady=8, font=("Segoe UI", 9, "bold"))
         self.install_btn.pack(side="right")
@@ -140,10 +136,9 @@ class N64Lite:
             if not rom or not Path(rom).is_file():
                 return
         if not ENGINE_PATH.is_file():
-            if messagebox.askyesno(APP_NAME, "The N64 engine is not installed. Download Gopher64 now? (about 60 MB)"):
-                self.pending_game = game
-                self.install_engine()
-            return
+            self.install_engine()
+            if not ENGINE_PATH.is_file():
+                return
         self.launch_game(game)
 
     def launch_game(self, game):
@@ -194,74 +189,27 @@ class N64Lite:
             f"Diagnostic log: {log_path}\n\n{details}"
         )
 
-    def install_engine(self):
-        if self.busy:
-            return
-        self.busy = True
-        self.install_btn.config(state="disabled")
-        self.progress["value"] = 0
-        self.status.config(text="Connecting to the official Gopher64 GitHub release...")
-        thread = threading.Thread(target=self.download_engine, daemon=True)
-        thread.start()
-
-    def download_engine(self):
-        temp = ENGINE_PATH.with_suffix(".download")
+    def install_engine(self, silent=False):
         try:
+            if not BUNDLED_ENGINE_PATH.is_file():
+                raise FileNotFoundError(
+                    "The bundled Gopher64 engine is missing. Please download a complete N64 Lite build."
+                )
             ENGINE_DIR.mkdir(parents=True, exist_ok=True)
-            request = urllib.request.Request(ENGINE_URL, headers={"User-Agent": "N64-Lite"})
-            with urllib.request.urlopen(request, timeout=45) as response, open(temp, "wb") as output:
-                total = int(response.headers.get("Content-Length", "0"))
-                downloaded = 0
-                while True:
-                    chunk = response.read(1024 * 256)
-                    if not chunk:
-                        break
-                    output.write(chunk)
-                    downloaded += len(chunk)
-                    percent = int(downloaded * 100 / total) if total else 0
-                    self.events.put(("progress", percent, f"Downloading Gopher64... {downloaded // (1024*1024)} MB"))
-            if temp.stat().st_size < 10_000_000:
-                raise RuntimeError("The downloaded file was unexpectedly small. Please try again.")
-            temp.replace(ENGINE_PATH)
-            self.events.put(("installed",))
+            if (not ENGINE_PATH.is_file()
+                    or ENGINE_PATH.stat().st_size != BUNDLED_ENGINE_PATH.stat().st_size):
+                shutil.copy2(BUNDLED_ENGINE_PATH, ENGINE_PATH)
+            self.progress["value"] = 100
+            self.engine_label.config(text="Gopher64 engine ready (included with N64 Lite)")
+            self.status.config(text="Engine ready — no administrator installation required")
+            if not silent:
+                messagebox.showinfo(APP_NAME, "Gopher64 has been repaired successfully.")
         except Exception as exc:
-            try:
-                if temp.exists():
-                    temp.unlink()
-            except Exception:
-                pass
-            self.events.put(("error", str(exc)))
+            self.engine_label.config(text="Gopher64 engine unavailable")
+            self.status.config(text="Engine setup failed")
+            if not silent:
+                messagebox.showerror(APP_NAME, f"Could not set up the bundled Gopher64 engine:\\n{exc}")
 
-    def process_events(self):
-        try:
-            while True:
-                event = self.events.get_nowait()
-                if event[0] == "progress":
-                    self.progress["value"] = event[1]
-                    self.status.config(text=event[2])
-                elif event[0] == "installed":
-                    self.busy = False
-                    self.install_btn.config(state="normal")
-                    self.progress["value"] = 100
-                    self.engine_label.config(text="Gopher64 engine installed")
-                    self.status.config(text="Engine ready")
-                    messagebox.showinfo(APP_NAME, "N64 emulation engine installed successfully.")
-                    if self.pending_game:
-                        game = self.pending_game
-                        self.pending_game = None
-                        self.launch_game(game)
-                elif event[0] == "error":
-                    self.busy = False
-                    self.install_btn.config(state="normal")
-                    self.status.config(text="Engine installation failed")
-                    messagebox.showerror(APP_NAME, "Could not download Gopher64:\n" + event[1])
-        except queue.Empty:
-            pass
-        if ENGINE_PATH.is_file():
-            self.engine_label.config(text="Gopher64 engine installed")
-        else:
-            self.engine_label.config(text="N64 engine not installed yet")
-        self.root.after(100, self.process_events)
 
 games = load_games()
 root = tk.Tk()
