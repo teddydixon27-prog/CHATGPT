@@ -11,97 +11,52 @@ permissions:
   contents: read
 
 jobs:
-  build-gopher64:
-    runs-on: windows-2025
+  prepare-engine:
+    runs-on: windows-latest
     steps:
-      - name: Check out Gopher64
-        uses: actions/checkout@v4
-        with:
-          repository: gopher64/gopher64
-          ref: v1.2.4
-          path: gopher64-src
-          submodules: recursive
-          fetch-depth: 0
-
-      - name: Set up Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v2
-        with:
-          target: x86_64-pc-windows-msvc
-          cache: false
-
-      - name: Find LLVM version
+      - name: Download official Gopher64 Windows build
         shell: pwsh
         run: |
-          $llvmVersion = rustc --version --verbose | Select-String "LLVM version" | ForEach-Object { $_.Line.Split(":")[1].Trim() }
-          "LLVM_VERSION=$llvmVersion" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force -Path N64Lite/vendor | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/gopher64/gopher64/releases/latest/download/gopher64-windows-x86_64.exe" -OutFile "N64Lite/vendor/gopher64.exe"
+          if ((Get-Item "N64Lite/vendor/gopher64.exe").Length -lt 1000000) { throw "Downloaded Gopher64 executable is unexpectedly small." }
 
-      - name: Install LLVM and Clang
+      - name: Download Microsoft Visual C++ runtime files
         shell: pwsh
         run: |
-          $version = $env:LLVM_VERSION
-          $asset = "LLVM-$version-win64.msi"
-          $installer = Join-Path $env:RUNNER_TEMP $asset
-          Invoke-WebRequest -Uri "https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/$asset" -OutFile $installer
-          $process = Start-Process -FilePath "msiexec.exe" -ArgumentList @("/i", $installer, "/qn", "/norestart") -Wait -PassThru
-          if ($process.ExitCode -ne 0) { throw "LLVM installer failed: $($process.ExitCode)" }
-          $bin = Join-Path $env:ProgramFiles "LLVM\bin"
-          if (!(Test-Path (Join-Path $bin "clang-cl.exe"))) { throw "clang-cl.exe was not installed" }
-          $bin >> $env:GITHUB_PATH
-          "LIBCLANG_PATH=$bin" >> $env:GITHUB_ENV
-
-      - name: Configure the Microsoft linker
-        working-directory: gopher64-src
-        shell: pwsh
-        run: |
-          $config = Get-Content .cargo/config.toml -Raw
-          $config = $config -replace '(?m)^linker = "rust-lld"\r?\n', ''
-          Set-Content .cargo/config.toml $config
-
-      - name: Build Gopher64 with static Visual C++ runtime
-        working-directory: gopher64-src
-        shell: pwsh
-        env:
-          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: link.exe
-          CC: clang-cl
-          CXX: clang-cl
-          RUSTFLAGS: -C target-feature=+crt-static
-          NETPLAY_ID: dev
-          OBFSTR_SEED: N64LITE
-          RA_HARDCORE: "false"
-        run: |
-          cargo build --release -v --target=x86_64-pc-windows-msvc
-          if ($LASTEXITCODE -ne 0) { throw "Gopher64 build failed" }
-          New-Item -ItemType Directory -Force -Path output | Out-Null
-          Copy-Item target/x86_64-pc-windows-msvc/release/gopher64.exe output/gopher64.exe
-
-      - name: Verify Visual C++ runtime is not dynamically required
-        shell: pwsh
-        working-directory: gopher64-src
-        run: |
-          $imports = & "$env:ProgramFiles\LLVM\bin\llvm-readobj.exe" --coff-imports output/gopher64.exe
-          if ($imports -match "VCRUNTIME140|MSVCP140") {
-            throw "The Gopher64 build still imports the Visual C++ runtime DLL."
+          $index = Invoke-RestMethod "https://api.nuget.org/v3-flatcontainer/microsoft.vc143.crt/index.json"
+          $version = $index.versions[-1]
+          $package = Join-Path $env:RUNNER_TEMP "vc-runtime.nupkg"
+          Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.vc143.crt/$version/microsoft.vc143.crt.$version.nupkg" -OutFile $package
+          $extract = Join-Path $env:RUNNER_TEMP "vc-runtime"
+          Expand-Archive -Path $package -DestinationPath $extract -Force
+          $runtime = Get-ChildItem $extract -Recurse -File | Where-Object { $_.Name -in @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll") -and $_.FullName -match "x64|amd64" }
+          foreach ($name in @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")) {
+            $file = $runtime | Where-Object Name -eq $name | Select-Object -First 1
+            if (!$file) { throw "Required runtime file $name was not found in Microsoft package." }
+            Copy-Item $file.FullName "N64Lite/vendor/$name" -Force
           }
+          Get-ChildItem N64Lite/vendor
 
-      - name: Upload bundled Gopher64
+      - name: Upload emulator and runtime
         uses: actions/upload-artifact@v4
         with:
-          name: gopher64-windows-x64
-          path: gopher64-src/output/gopher64.exe
+          name: n64-engine-bundle
+          path: N64Lite/vendor/*
           if-no-files-found: error
           retention-days: 1
 
   build-windows:
     runs-on: windows-latest
-    needs: build-gopher64
+    needs: prepare-engine
     steps:
       - name: Check out N64 Lite
         uses: actions/checkout@v4
 
-      - name: Download bundled Gopher64
+      - name: Download bundled engine
         uses: actions/download-artifact@v4
         with:
-          name: gopher64-windows-x64
+          name: n64-engine-bundle
           path: N64Lite/vendor
 
       - name: Set up Python
@@ -112,8 +67,8 @@ jobs:
       - name: Install PyInstaller
         run: python -m pip install --upgrade pyinstaller
 
-      - name: Build N64Lite.exe with its emulator included
-        run: pyinstaller --noconfirm --clean --onefile --windowed --name N64Lite --add-data "N64Lite/vendor/gopher64.exe;vendor" N64Lite/n64_lite.py
+      - name: Build N64Lite.exe with emulator and runtime included
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name N64Lite --add-data "N64Lite/vendor;vendor" N64Lite/n64_lite.py
 
       - name: Upload Windows executable
         uses: actions/upload-artifact@v4
