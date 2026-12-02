@@ -148,10 +148,51 @@ class N64Lite:
 
     def launch_game(self, game):
         try:
-            subprocess.Popen([str(ENGINE_PATH), str(Path(game["rom"]))], cwd=str(DATA_DIR))
-            self.status.config(text=f"Launching {game['name']}...")
-        except OSError as exc:
+            rom_path = Path(game["rom"]).resolve()
+            if not rom_path.is_file():
+                raise FileNotFoundError(f"ROM file not found:\n{rom_path}")
+            if not ENGINE_PATH.is_file():
+                raise FileNotFoundError(f"Gopher64 was not found at:\n{ENGINE_PATH}")
+
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+            log_path = DATA_DIR / "last-launch.log"
+            log_file = open(log_path, "w", encoding="utf-8", errors="replace")
+            try:
+                self.engine_process = subprocess.Popen(
+                    [str(ENGINE_PATH), str(rom_path)],
+                    cwd=str(DATA_DIR),
+                    stdout=log_file,
+                    stderr=subprocess.STDOUT,
+                    creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+                )
+            finally:
+                log_file.close()
+
+            self.status.config(text=f"Starting {game['name']}...")
+            self.root.after(2500, lambda p=self.engine_process, n=game["name"], l=log_path:
+                            self.check_launch(p, n, l))
+        except Exception as exc:
             messagebox.showerror(APP_NAME, f"Could not start the N64 engine:\n{exc}")
+            self.status.config(text="Game launch failed")
+
+    def check_launch(self, process, game_name, log_path):
+        if process.poll() is None:
+            self.status.config(text=f"{game_name} is running")
+            return
+        try:
+            details = log_path.read_text(encoding="utf-8", errors="replace").strip()
+        except OSError:
+            details = ""
+        if not details:
+            details = "Gopher64 closed without writing an error message."
+        if len(details) > 5000:
+            details = details[-5000:]
+        self.status.config(text=f"{game_name} failed to start")
+        messagebox.showerror(
+            APP_NAME,
+            f"Gopher64 closed while starting {game_name}.\n\n"
+            f"Diagnostic log: {log_path}\n\n{details}"
+        )
 
     def install_engine(self):
         if self.busy:
