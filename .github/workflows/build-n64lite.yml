@@ -11,11 +11,88 @@ permissions:
   contents: read
 
 jobs:
+  build-gopher64:
+    runs-on: windows-2025
+    steps:
+      - name: Check out Gopher64
+        uses: actions/checkout@v4
+        with:
+          repository: gopher64/gopher64
+          ref: v1.2.4
+          path: gopher64-src
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          target: x86_64-pc-windows-msvc
+
+      - name: Find LLVM version
+        shell: pwsh
+        run: |
+          $llvmVersion = rustc --version --verbose | Select-String "LLVM version" | ForEach-Object { $_.Line.Split(":")[1].Trim() }
+          "LLVM_VERSION=$llvmVersion" >> $env:GITHUB_ENV
+
+      - name: Install LLVM and Clang
+        shell: pwsh
+        run: |
+          $version = $env:LLVM_VERSION
+          $asset = "LLVM-$version-win64.exe"
+          $installer = Join-Path $env:RUNNER_TEMP $asset
+          Invoke-WebRequest -Uri "https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/$asset" -OutFile $installer
+          $process = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "LLVM installer failed: $($process.ExitCode)" }
+          $bin = Join-Path $env:ProgramFiles "LLVM\bin"
+          if (!(Test-Path (Join-Path $bin "clang-cl.exe"))) { throw "clang-cl.exe was not installed" }
+          $bin >> $env:GITHUB_PATH
+          "LIBCLANG_PATH=$bin" >> $env:GITHUB_ENV
+
+      - name: Build Gopher64 with static Visual C++ runtime
+        working-directory: gopher64-src
+        shell: pwsh
+        run: |
+          cargo build --release -v --target=x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw "Gopher64 build failed" }
+          New-Item -ItemType Directory -Force -Path output | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/gopher64.exe output/gopher64.exe
+        env:
+          CC: clang-cl
+          CXX: clang-cl
+          RUSTFLAGS: -C target-feature=+crt-static
+          NETPLAY_ID: dev
+          OBFSTR_SEED: N64LITE
+          RA_HARDCORE: "false"
+
+      - name: Verify Visual C++ runtime is not dynamically required
+        shell: pwsh
+        working-directory: gopher64-src
+        run: |
+          $imports = & "$env:ProgramFiles\LLVM\bin\llvm-readobj.exe" --coff-imports output/gopher64.exe
+          if ($imports -match "VCRUNTIME140|MSVCP140") {
+            throw "The Gopher64 build still imports the Visual C++ runtime DLL."
+          }
+
+      - name: Upload bundled Gopher64
+        uses: actions/upload-artifact@v4
+        with:
+          name: gopher64-windows-x64
+          path: gopher64-src/output/gopher64.exe
+          if-no-files-found: error
+          retention-days: 1
+
   build-windows:
     runs-on: windows-latest
+    needs: build-gopher64
     steps:
-      - name: Check out source
+      - name: Check out N64 Lite
         uses: actions/checkout@v4
+
+      - name: Download bundled Gopher64
+        uses: actions/download-artifact@v4
+        with:
+          name: gopher64-windows-x64
+          path: N64Lite/vendor
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -25,8 +102,8 @@ jobs:
       - name: Install PyInstaller
         run: python -m pip install --upgrade pyinstaller
 
-      - name: Build N64Lite.exe
-        run: pyinstaller --noconfirm --clean --onefile --windowed --name N64Lite N64Lite/n64_lite.py
+      - name: Build N64Lite.exe with its emulator included
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name N64Lite --add-data "N64Lite/vendor/gopher64.exe;vendor" N64Lite/n64_lite.py
 
       - name: Upload Windows executable
         uses: actions/upload-artifact@v4
