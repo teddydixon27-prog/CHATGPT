@@ -37,7 +37,7 @@
       else if ((m=line.match(/^set \[(.+?) v\] to \[(.*)\]$/i))) n={type:"data_setvariableto",variable:m[1],value:m[2]};
       else if ((m=line.match(/^broadcast \[(.+?) v\]$/i))) n={type:"event_broadcast",broadcast:m[1]};
       else if ((m=line.match(/^create clone of \[myself v\]$/i))) n={type:"control_create_clone_of"};
-      else if ((m=line.match(/^go to x: \(([-\d.]+)\) y: \(([-\d.]+)\)$/i))) n={type:"motion_gotoxy",x:m[1],y:m[2]};
+      else if ((m=line.match(/^go to x: \(([^)]+)\) y: \(([^)]+)\)$/i))) n={type:"motion_gotoxy",x:m[1],y:m[2]};
       else if ((m=line.match(/^move \(([-\d.]+)\) steps$/i))) n={type:"motion_movesteps",steps:m[1]};
       else if ((m=line.match(/^turn cw \(([-\d.]+)\) degrees$/i))) n={type:"motion_turnright",degrees:m[1]};
       else if ((m=line.match(/^turn ccw \(([-\d.]+)\) degrees$/i))) n={type:"motion_turnleft",degrees:m[1]};
@@ -53,7 +53,12 @@
   }
 
   function numValue(name,value) {
-    return '<value name="'+name+'"><shadow type="math_number"><field name="NUM">'+esc(value)+'</field></shadow></value>';
+    const v=String(value);
+    if (/^[A-Za-z_][A-Za-z0-9 _-]*$/.test(v)) {
+      const id=variable(v);
+      return '<value name="'+name+'"><block type="data_variable"><field name="VARIABLE" id="'+id+'">'+esc(v)+'</field></block></value>';
+    }
+    return '<value name="'+name+'"><shadow type="math_number"><field name="NUM">'+esc(v)+'</field></shadow></value>';
   }
   function textValue(name,value) {
     return '<value name="'+name+'"><shadow type="text"><field name="TEXT">'+esc(value)+'</field></shadow></value>';
