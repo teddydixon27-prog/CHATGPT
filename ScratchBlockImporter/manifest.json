@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "ScratchBlock Importer",
+  "version": "1.0.0",
+  "description": "Convert Scratchblocks-style text into real blocks in Scratch and TurboWarp.",
+  "permissions": ["activeTab", "scripting"],
+  "host_permissions": [
+    "https://scratch.mit.edu/*",
+    "https://editor.scratch.mit.edu/*",
+    "https://turbowarp.org/*"
+  ],
+  "action": {
+    "default_title": "ScratchBlock Importer",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://scratch.mit.edu/*",
+        "https://editor.scratch.mit.edu/*",
+        "https://turbowarp.org/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["bridge.js"],
+      "matches": [
+        "https://scratch.mit.edu/*",
+        "https://editor.scratch.edu/*",
+        "https://turbowarp.org/*"
+      ]
+    }
+  ]
+}
