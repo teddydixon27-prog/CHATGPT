@@ -29,7 +29,7 @@ insertButton.addEventListener("click", async () => {
       files: ["content.js"]
     });
 
-    const response = await chrome.tabs.sendMessage(tab.id, {
+    await chrome.scripting.executeScript({\n      target: { tabId: tab.id },\n      world: "MAIN",\n      files: ["page.js"]\n    });\n\n    const response = await chrome.tabs.sendMessage(tab.id, {
       type: "SBI_INSERT",
       code: document.getElementById("code").value
     });
