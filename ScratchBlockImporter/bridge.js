@@ -170,6 +170,20 @@
       return block;
     };
 
+    function materializeReporter(spec, parent) {
+      if (!spec) return null;
+      const block = make({opcode:spec.opcode,inputs:{},fields:spec.fields || {}}, parent, false);
+      for (const [inputName, tuple] of Object.entries(spec.inputs || {})) {
+        if (Array.isArray(tuple) && tuple[1] && typeof tuple[1] === 'object' && tuple[1].opcode) {
+          const child = materializeReporter(tuple[1], block.id);
+          if (child) block.inputs[inputName] = [2, child.id];
+        } else {
+          block.inputs[inputName] = tuple;
+        }
+      }
+      return block;
+    }
+
     function buildNode(node, parent, isTop = false) {
       let spec = null;
       if (node.kind === 'container') spec = {opcode:node.opcode, inputs:{}};
@@ -192,6 +206,11 @@
       }
       if (!spec) return null;
       const block = make(spec, parent, isTop);
+      if (spec._condition) {
+        const conditionBlock = materializeReporter(spec._condition, block.id);
+        if (conditionBlock) block.inputs.CONDITION = [2, conditionBlock.id];
+        delete spec._condition;
+      }
       if (node.kind === 'if') {
         const conditionText = node.condition.replace(/^<|>$/g,'');
         let conditionSpec = null;
@@ -203,7 +222,7 @@
             conditionSpec = {opcode:'sensing_touchingobject',inputs:{},fields:{TOUCHINGOBJECT:[obj,obj==='mouse-pointer'?'_mouse_':'_edge_']}};
           }
         }
-        const conditionBlock = make(conditionSpec, block.id, false);
+        const conditionBlock = materializeReporter(conditionSpec, block.id);
         if (conditionBlock) block.inputs.CONDITION = [2, conditionBlock.id];
       }
       if (node.children && node.children.length) {
