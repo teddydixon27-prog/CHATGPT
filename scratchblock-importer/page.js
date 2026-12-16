@@ -2,120 +2,119 @@
   if (window.__sbiPageBridgeInstalled) return;
   window.__sbiPageBridgeInstalled = true;
 
-  const BLOCK_TYPES = {
-    "event_whenflagclicked": true,
-    "event_whenthisspriteclicked": true,
-    "looks_show": true,
-    "looks_hide": true,
-    "motion_movesteps": true,
-    "motion_turnright": true,
-    "motion_turnleft": true,
-    "control_wait": true,
-    "control_create_clone_of": true,
-    "control_delete_this_clone": true,
-    "control_stop": true,
-    "control_forever": true,
-    "control_repeat": true,
-    "control_if": true
-  };
+  const esc = v => String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  const idFor = name => "sbi_" + String(name).toLowerCase().replace(/[^a-z0-9]+/g,"_");
+  const vars = new Map();
+  const broadcasts = new Map();
 
-  const esc = value => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
+  function variable(name) {
+    name = name.trim();
+    if (!vars.has(name)) vars.set(name, idFor("var_" + name));
+    return vars.get(name);
+  }
+  function broadcast(name) {
+    name = name.trim();
+    if (!broadcasts.has(name)) broadcasts.set(name, idFor("broadcast_" + name));
+    return broadcasts.get(name);
+  }
   function parse(code) {
-    const root = [];
-    const stack = [root];
-    const unsupported = [];
-
+    vars.clear(); broadcasts.clear();
+    const root = [], stack = [root], unsupported = [];
+    const add = node => stack[stack.length-1].push(node);
     for (const raw of String(code || "").split(/\r?\n/)) {
       const line = raw.trim();
       if (!line) continue;
-      if (line.toLowerCase() === "end") {
-        if (stack.length > 1) stack.pop();
-        else unsupported.push(line);
-        continue;
-      }
-
-      let node = null;
-      if (line === "when green flag clicked") node = {type:"event_whenflagclicked"};
-      else if (line === "when this sprite clicked") node = {type:"event_whenthisspriteclicked"};
-      else if (line === "show") node = {type:"looks_show"};
-      else if (line === "hide") node = {type:"looks_hide"};
-      else if (line === "delete this clone") node = {type:"control_delete_this_clone"};
-      else if (line === "stop [all]") node = {type:"control_stop", fields:{STOP_OPTION:"all"}};
-      else if (line === "forever") node = {type:"control_forever", substack:[]};
-      else if (/^repeat \(\d+\)$/.test(line)) node = {type:"control_repeat", times:line.match(/\d+/)[0], substack:[]};
-      else if (/^move \([-\d.]+\) steps$/.test(line)) node = {type:"motion_movesteps", input:"STEPS", value:line.match(/[-\d.]+/)[0]};
-      else if (/^turn cw \([-\d.]+\) degrees$/.test(line)) node = {type:"motion_turnright", input:"DEGREES", value:line.match(/[-\d.]+/)[0]};
-      else if (/^turn ccw \([-\d.]+\) degrees$/.test(line)) node = {type:"motion_turnleft", input:"DEGREES", value:line.match(/[-\d.]+/)[0]};
-      else if (/^wait \([-\d.]+\) seconds$/.test(line)) node = {type:"control_wait", input:"DURATION", value:line.match(/[-\d.]+/)[0]};
+      if (/^end$/i.test(line)) { if (stack.length > 1) stack.pop(); else unsupported.push(line); continue; }
+      let n = null, m;
+      if (line === "when green flag clicked") n={type:"event_whenflagclicked"};
+      else if (line === "when this sprite clicked") n={type:"event_whenthisspriteclicked"};
+      else if (line === "when I start as a clone") n={type:"control_start_as_clone"};
+      else if ((m=line.match(/^when I receive \[(.+?) v\]$/i))) { const name=m[1]; n={type:"event_whenbroadcastreceived",fields:{BROADCAST_OPTION:name},broadcast:name}; }
+      else if (line === "show") n={type:"looks_show"};
+      else if (line === "hide") n={type:"looks_hide"};
+      else if (line === "delete this clone") n={type:"control_delete_this_clone"};
+      else if (/^stop \[all\]$/i.test(line)) n={type:"control_stop",fields:{STOP_OPTION:"all"}};
+      else if ((m=line.match(/^set \[(.+?) v\] to \[(.*)\]$/i))) n={type:"data_setvariableto",variable:m[1],value:m[2]};
+      else if ((m=line.match(/^broadcast \[(.+?) v\]$/i))) n={type:"event_broadcast",broadcast:m[1]};
+      else if ((m=line.match(/^create clone of \[myself v\]$/i))) n={type:"control_create_clone_of"};
+      else if ((m=line.match(/^go to x: \(([-\d.]+)\) y: \(([-\d.]+)\)$/i))) n={type:"motion_gotoxy",x:m[1],y:m[2]};
+      else if ((m=line.match(/^move \(([-\d.]+)\) steps$/i))) n={type:"motion_movesteps",steps:m[1]};
+      else if ((m=line.match(/^turn cw \(([-\d.]+)\) degrees$/i))) n={type:"motion_turnright",degrees:m[1]};
+      else if ((m=line.match(/^turn ccw \(([-\d.]+)\) degrees$/i))) n={type:"motion_turnleft",degrees:m[1]};
+      else if ((m=line.match(/^wait \(([-\d.]+)\) seconds$/i))) n={type:"control_wait",duration:m[1]};
+      else if (line === "forever") n={type:"control_forever",substack:[]};
+      else if ((m=line.match(/^repeat \((\d+)\)$/i))) n={type:"control_repeat",times:m[1],substack:[]};
+      else if ((m=line.match(/^if <\((.+?)\) = \[(.*?)\]> then$/i))) n={type:"control_if",condition:{variable:m[1],text:m[2]},substack:[]};
       else { unsupported.push(line); continue; }
-
-      stack[stack.length - 1].push(node);
-      if (node.substack) stack.push(node.substack);
+      add(n);
+      if (n.substack) stack.push(n.substack);
     }
-    return {root, unsupported};
+    return {root,unsupported};
   }
 
-  function nodeXml(node) {
-    let xml = '<block type="' + node.type + '">';
-    for (const [name, value] of Object.entries(node.fields || {})) {
-      xml += '<field name="' + name + '">' + esc(value) + '</field>';
+  function numValue(name,value) {
+    return '<value name="'+name+'"><shadow type="math_number"><field name="NUM">'+esc(value)+'</field></shadow></value>';
+  }
+  function textValue(name,value) {
+    return '<value name="'+name+'"><shadow type="text"><field name="TEXT">'+esc(value)+'</field></shadow></value>';
+  }
+  function nodeXml(n) {
+    let x='<block type="'+n.type+'">';
+    if (n.type==="data_setvariableto") {
+      const id=variable(n.variable);
+      x+='<field name="VARIABLE" id="'+id+'">'+esc(n.variable)+'</field>'+textValue("VALUE",n.value);
     }
-    if (node.input) {
-      xml += '<value name="' + node.input + '"><shadow type="math_number"><field name="NUM">' + esc(node.value) + '</field></shadow></value>';
+    if (n.type==="event_whenbroadcastreceived") {
+      const id=broadcast(n.broadcast);
+      x+='<field name="BROADCAST_OPTION" id="'+id+'">'+esc(n.broadcast)+'</field>';
     }
-    if (node.times !== undefined) {
-      xml += '<value name="TIMES"><shadow type="math_number"><field name="NUM">' + esc(node.times) + '</field></shadow></value>';
+    if (n.type==="event_broadcast") {
+      const id=broadcast(n.broadcast);
+      x+='<value name="BROADCAST_INPUT"><shadow type="event_broadcast_menu"><field name="BROADCAST_OPTION" id="'+id+'">'+esc(n.broadcast)+'</field></shadow></value>';
     }
-    if (node.substack) {
-      xml += '<statement name="SUBSTACK">' + node.substack.map(nodeXml).join("") + '</statement>';
+    if (n.type==="control_create_clone_of") {
+      x+='<value name="CLONE_OPTION"><shadow type="control_create_clone_of_menu"><field name="CLONE_OPTION">_myself_</field></shadow></value>';
     }
-    return xml + '</block>';
+    if (n.type==="motion_gotoxy") x+=numValue("X",n.x)+numValue("Y",n.y);
+    if (n.type==="motion_movesteps") x+=numValue("STEPS",n.steps);
+    if (n.type==="motion_turnright" || n.type==="motion_turnleft") x+=numValue("DEGREES",n.degrees);
+    if (n.type==="control_wait") x+=numValue("DURATION",n.duration);
+    if (n.type==="control_repeat") x+=numValue("TIMES",n.times);
+    if (n.type==="control_if") {
+      const id=variable(n.condition.variable);
+      x+='<value name="CONDITION"><block type="operator_equals"><value name="OPERAND1"><block type="data_variable"><field name="VARIABLE" id="'+id+'">'+esc(n.condition.variable)+'</field></block></value>'+textValue("OPERAND2",n.condition.text)+'</block></value>';
+    }
+    if (n.substack) x+='<statement name="SUBSTACK">'+n.substack.map(nodeXml).join("")+'</statement>';
+    return x+'</block>';
   }
 
   function getBlockly() {
-    // TurboWarp documents ScratchBlocks as a page global after opening the editor.
-    const candidates = [window.ScratchBlocks, window.Blockly, window.Scratch?.Blocks];
-    for (const lib of candidates) {
+    const libs=[window.ScratchBlocks,window.Blockly,window.Scratch?.Blocks];
+    for (const lib of libs) {
       if (!lib) continue;
-      const workspace = lib.getMainWorkspace?.() || lib.mainWorkspace;
-      if (workspace && (lib.Xml?.domToWorkspace || lib.utils?.xml?.domToWorkspace)) {
-        return {lib, workspace};
-      }
+      const ws=lib.getMainWorkspace?.() || lib.mainWorkspace;
+      if (ws && (lib.Xml?.domToWorkspace || lib.utils?.xml?.domToWorkspace)) return {lib,ws};
     }
     return null;
   }
 
   window.addEventListener("message", event => {
-    if (event.source !== window || event.data?.source !== "SBI_EXTENSION" || event.data?.type !== "INSERT") return;
-
+    if (event.source!==window || event.data?.source!=="SBI_EXTENSION" || event.data?.type!=="INSERT") return;
+    const requestId=event.data.requestId;
     try {
-      const {root, unsupported} = parse(event.data.code);
-      if (!root.length) {
-        window.postMessage({source:"SBI_PAGE", type:"RESULT", requestId:event.data.requestId, message:"No supported blocks found."}, "*");
-        return;
-      }
-
-      const found = getBlockly();
-      if (!found) {
-        window.postMessage({source:"SBI_PAGE", type:"RESULT", requestId:event.data.requestId, message:"Page bridge loaded, but ScratchBlocks/workspace is not available. Open the Code tab and try again."}, "*");
-        return;
-      }
-
-      const xml = new DOMParser().parseFromString(
-        '<xml xmlns="https://developers.google.com/blockly/xml">' + root.map(nodeXml).join("") + '</xml>',
-        "text/xml"
-      ).documentElement;
-
-      if (found.lib.Xml?.domToWorkspace) found.lib.Xml.domToWorkspace(xml, found.workspace);
-      else found.lib.utils.xml.domToWorkspace(xml, found.workspace);
-
-      window.postMessage({
-        source:"SBI_PAGE", type:"RESULT", requestId:event.data.requestId,
-        message:"Inserted " + root.length + " top-level block(s)." + (unsupported.length ? " Unsupported lines: " + unsupported.join(", ") : "")
-      }, "*");
-    } catch (error) {
-      window.postMessage({source:"SBI_PAGE", type:"RESULT", requestId:event.data.requestId, message:"Import failed: " + error.message}, "*");
+      const parsed=parse(event.data.code);
+      if (!parsed.root.length) throw new Error("No supported blocks found.");
+      const found=getBlockly();
+      if (!found) throw new Error("ScratchBlocks workspace is unavailable. Open the Code tab and try again.");
+      const variableXml=Array.from(vars,([name,id])=>'<variable type="" id="'+id+'">'+esc(name)+'</variable>').join("");
+      const broadcastXml=Array.from(broadcasts,([name,id])=>'<broadcast id="'+id+'">'+esc(name)+'</broadcast>').join("");
+      const xmlText='<xml xmlns="https://developers.google.com/blockly/xml"><variables>'+variableXml+'</variables><broadcasts>'+broadcastXml+'</broadcasts>'+parsed.root.map(nodeXml).join("")+'</xml>';
+      const xml=new DOMParser().parseFromString(xmlText,"text/xml").documentElement;
+      if (found.lib.Xml?.domToWorkspace) found.lib.Xml.domToWorkspace(xml,found.ws);
+      else found.lib.utils.xml.domToWorkspace(xml,found.ws);
+      window.postMessage({source:"SBI_PAGE",type:"RESULT",requestId,message:"Inserted "+parsed.root.length+" top-level script(s). Created "+vars.size+" variable(s) and "+broadcasts.size+" broadcast message(s)."+(parsed.unsupported.length?" Unsupported lines: "+parsed.unsupported.join(" | "):"")}, "*");
+    } catch(error) {
+      window.postMessage({source:"SBI_PAGE",type:"RESULT",requestId,message:"Import failed: "+error.message}, "*");
     }
   });
 })();
