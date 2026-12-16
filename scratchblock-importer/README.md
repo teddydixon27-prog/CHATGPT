@@ -13,7 +13,7 @@ A Chrome Manifest V3 extension prototype for Scratch and TurboWarp.
 
 ## Current prototype status
 
-This is an early proof of concept, not a complete Scratchblocks compiler. It currently recognises a small subset of motion, looks, event, wait, repeat, forever, and clone blocks. Unsupported lines are reported.
+This is an early proof of concept, not a complete Scratchblocks compiler. It recognises common event, looks, motion, variable assignment, broadcast, clone, repeat, forever, and basic if/equality blocks. Variables and broadcast messages referenced by imported scripts are declared automatically. Unsupported lines are reported.
 
 Scratch and TurboWarp editor builds do not consistently expose their Blockly workspace as a page global. If the extension reports that the workspace is not exposed, the messaging connection is working but a version-specific editor integration adapter is still required. Refresh the editor tab after installing or reloading the extension.
 
