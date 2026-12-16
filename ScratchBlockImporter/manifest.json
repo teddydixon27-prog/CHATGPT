@@ -29,7 +29,7 @@
       "resources": ["bridge.js"],
       "matches": [
         "https://scratch.mit.edu/*",
-        "https://editor.scratch.edu/*",
+        "https://editor.scratch.mit.edu/*",
         "https://turbowarp.org/*"
       ]
     }
