@@ -94,11 +94,12 @@
   }
 
   function nodesXml(nodes) {
-    return nodes.map((n,i) => {
-      let xml=nodeXml(n);
-      if (i < nodes.length-1) xml=xml.replace('</block>','<next>'+nodesXml([nodes[i+1]])+'</next></block>');
+    function build(i) {
+      let xml=nodeXml(nodes[i]);
+      if (i < nodes.length-1) xml=xml.replace('</block>','<next>'+build(i+1)+'</next></block>');
       return xml;
-    }).filter((_,i)=>i===0).join("");
+    }
+    return nodes.length ? build(0) : "";
   }
 
   function topLevelXml(nodes) {
