@@ -1,13 +1,43 @@
-const status=document.getElementById("status");
-document.getElementById("insert").addEventListener("click",async()=>{
-  status.textContent="Connecting to editor…";
-  try{
-    const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
-    if(!tab?.id) throw new Error("No active tab.");
-    if(!/^https:\/\/(scratch\.mit\.edu\/projects\/|turbowarp\.org\/)/.test(tab.url||"")) throw new Error("Open a Scratch or TurboWarp project first.");
-    const response=await chrome.tabs.sendMessage(tab.id,{type:"SBI_INSERT",code:document.getElementById("code").value});
-    status.textContent=response?.message||"Request sent.";
-  }catch(error){
-    status.textContent="Connection failed: "+error.message+". Refresh the editor tab, then reopen this popup. If it continues, reload the extension at chrome://extensions.";
+const status = document.getElementById("status");
+const insertButton = document.getElementById("insert");
+
+insertButton.addEventListener("click", async () => {
+  status.textContent = "Connecting to editor…";
+  insertButton.disabled = true;
+
+  try {
+    const [tab] = await chrome.tabs.query({
+      active: true,
+      currentWindow: true
+    });
+
+    if (!tab?.id || !tab.url) {
+      throw new Error("No active browser tab was found.");
+    }
+
+    const isScratch = /^https:\/\/scratch\.mit\.edu\/projects\//.test(tab.url);
+    const isTurboWarp = /^https:\/\/([a-z0-9-]+\.)?turbowarp\.org\//.test(tab.url);
+
+    if (!isScratch && !isTurboWarp) {
+      throw new Error("Open a Scratch or TurboWarp project editor first.");
+    }
+
+    // Inject the content script on demand. This avoids the missing
+    // message receiver error when Chrome did not inject it on page load.
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ["content.js"]
+    });
+
+    const response = await chrome.tabs.sendMessage(tab.id, {
+      type: "SBI_INSERT",
+      code: document.getElementById("code").value
+    });
+
+    status.textContent = response?.message || "The editor received the request.";
+  } catch (error) {
+    status.textContent = "Connection failed: " + error.message;
+  } finally {
+    insertButton.disabled = false;
   }
 });
