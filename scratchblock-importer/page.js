@@ -89,8 +89,28 @@
       const id=variable(n.condition.variable);
       x+='<value name="CONDITION"><block type="operator_equals"><value name="OPERAND1"><block type="data_variable"><field name="VARIABLE" id="'+id+'">'+esc(n.condition.variable)+'</field></block></value>'+textValue("OPERAND2",n.condition.text)+'</block></value>';
     }
-    if (n.substack) x+='<statement name="SUBSTACK">'+n.substack.map(nodeXml).join("")+'</statement>';
+    if (n.substack) x+='<statement name="SUBSTACK">'+nodesXml(n.substack)+'</statement>';
     return x+'</block>';
+  }
+
+  function nodesXml(nodes) {
+    return nodes.map((n,i) => {
+      let xml=nodeXml(n);
+      if (i < nodes.length-1) xml=xml.replace('</block>','<next>'+nodesXml([nodes[i+1]])+'</next></block>');
+      return xml;
+    }).filter((_,i)=>i===0).join("");
+  }
+
+  function topLevelXml(nodes) {
+    const scripts=[];
+    let current=[];
+    for (const n of nodes) {
+      const isHat=n.type.startsWith("event_") || n.type==="control_start_as_clone";
+      if (isHat && current.length) { scripts.push(current); current=[]; }
+      current.push(n);
+    }
+    if (current.length) scripts.push(current);
+    return scripts.map(nodesXml).join("");
   }
 
   function getBlockly() {
@@ -113,7 +133,7 @@
       if (!found) throw new Error("ScratchBlocks workspace is unavailable. Open the Code tab and try again.");
       const variableXml=Array.from(vars,([name,id])=>'<variable type="" id="'+id+'">'+esc(name)+'</variable>').join("");
       const broadcastXml=Array.from(broadcasts,([name,id])=>'<broadcast id="'+id+'">'+esc(name)+'</broadcast>').join("");
-      const xmlText='<xml xmlns="https://developers.google.com/blockly/xml"><variables>'+variableXml+'</variables><broadcasts>'+broadcastXml+'</broadcasts>'+parsed.root.map(nodeXml).join("")+'</xml>';
+      const xmlText='<xml xmlns="https://developers.google.com/blockly/xml"><variables>'+variableXml+'</variables><broadcasts>'+broadcastXml+'</broadcasts>'+topLevelXml(parsed.root)+'</xml>';
       const xml=new DOMParser().parseFromString(xmlText,"text/xml").documentElement;
       if (found.lib.Xml?.domToWorkspace) found.lib.Xml.domToWorkspace(xml,found.ws);
       else found.lib.utils.xml.domToWorkspace(xml,found.ws);
