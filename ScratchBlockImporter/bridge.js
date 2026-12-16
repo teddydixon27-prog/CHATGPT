@@ -192,6 +192,20 @@
       }
       if (!spec) return null;
       const block = make(spec, parent, isTop);
+      if (node.kind === 'if') {
+        const conditionText = node.condition.replace(/^<|>$/g,'');
+        let conditionSpec = null;
+        if (/^mouse down\\?$/i.test(conditionText)) conditionSpec = {opcode:'sensing_mousedown',inputs:{},fields:{}};
+        else {
+          const touch = conditionText.match(/^touching\\s+(.+?)\\s*\\?$/i);
+          if (touch) {
+            const obj = touch[1].replace(/^\\[|\\]$/g,'').replace(/\\s+v$/,'');
+            conditionSpec = {opcode:'sensing_touchingobject',inputs:{},fields:{TOUCHINGOBJECT:[obj,obj==='mouse-pointer'?'_mouse_':'_edge_']}};
+          }
+        }
+        const conditionBlock = make(conditionSpec, block.id, false);
+        if (conditionBlock) block.inputs.CONDITION = [2, conditionBlock.id];
+      }
       if (node.children && node.children.length) {
         const first = buildNode(node.children[0], block.id, false);
         if (first) {
@@ -225,6 +239,9 @@
       if (previousTop) {
         previousTop.next = block.id;
         block.parent = previousTop.id;
+        block.topLevel = false;
+        delete block.x;
+        delete block.y;
       }
       previousTop = block;
     }
