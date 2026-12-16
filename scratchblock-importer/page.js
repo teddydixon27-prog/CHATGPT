@@ -132,9 +132,10 @@
       if (!parsed.root.length) throw new Error("No supported blocks found.");
       const found=getBlockly();
       if (!found) throw new Error("ScratchBlocks workspace is unavailable. Open the Code tab and try again.");
+      const scriptsXml=topLevelXml(parsed.root);
       const variableXml=Array.from(vars,([name,id])=>'<variable type="" id="'+id+'">'+esc(name)+'</variable>').join("");
       const broadcastXml=Array.from(broadcasts,([name,id])=>'<broadcast id="'+id+'">'+esc(name)+'</broadcast>').join("");
-      const xmlText='<xml xmlns="https://developers.google.com/blockly/xml"><variables>'+variableXml+'</variables><broadcasts>'+broadcastXml+'</broadcasts>'+topLevelXml(parsed.root)+'</xml>';
+      const xmlText='<xml xmlns="https://developers.google.com/blockly/xml"><variables>'+variableXml+'</variables><broadcasts>'+broadcastXml+'</broadcasts>'+scriptsXml+'</xml>';
       const xml=new DOMParser().parseFromString(xmlText,"text/xml").documentElement;
       if (found.lib.Xml?.domToWorkspace) found.lib.Xml.domToWorkspace(xml,found.ws);
       else found.lib.utils.xml.domToWorkspace(xml,found.ws);
