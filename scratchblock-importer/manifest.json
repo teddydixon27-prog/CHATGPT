@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ScratchBlock Importer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Insert Scratch-style block scripts into Scratch and TurboWarp editors.",
   "permissions": [
     "activeTab",
