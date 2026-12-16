@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ScratchBlock Importer</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <div class="mark">S</div>
+    <div><h1>ScratchBlock Importer</h1><p>Scratch + TurboWarp</p></div>
+  </header>
+  <label for="source">Scratchblocks code</label>
+  <textarea id="source" spellcheck="false" placeholder="when green flag clicked&#10;hide&#10;forever&#10;  if &lt;mouse down?&gt; then&#10;    show&#10;  end&#10;end"></textarea>
+  <div class="actions">
+    <button id="insert">Insert Blocks</button>
+    <button id="clear" class="secondary">Clear</button>
+  </div>
+  <div id="status" role="status">Open a Scratch or TurboWarp project, select a sprite, then insert.</div>
+  <details>
+    <summary>Supported syntax</summary>
+    <p>Currently supports common events, motion, looks, control, variables, broadcasts, clone creation, and simple mouse/touching reporters. Use <code>end</code> to close control blocks.</p>
+  </details>
+  <script src="popup.js"></script>
+</body>
+</html>
